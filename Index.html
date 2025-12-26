@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Protocol: TASKMASTER // RPG To-Do</title>
+    <style>
+        :root {
+            --bg-color: #050508;
+            --glass-bg: rgba(20, 20, 30, 0.6);
+            --neon-cyan: #00f3ff;
+            --neon-purple: #bc13fe;
+            --danger: #ff2a2a;
+            --success-dim: #004444;
+            --text-main: #e0e0e0;
+            --text-dim: #555555;
+            --font-stack: 'Courier New', Courier, monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: 
+                linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px);
+            background-size: 30px 30px;
+            color: var(--text-main);
+            font-family: var(--font-stack);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Screen Shake Animation */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        .shake-effect {
+            animation: shake 0.5s;
+            box-shadow: 0 0 20px var(--danger) inset;
+        }
+
+        /* UI Container */
+        #app-container {
+            width: 550px;
+            max-width: 95%;
+            height: 85vh;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 243, 255, 0.2);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.1);
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* Header / Stats */
+        .stats-panel {
+            margin-bottom: 20px;
+            border-bottom: 1px solid rgba(188, 19, 254, 0.3);
+            padding-bottom: 15px;
+        }
+
+        .hero-name {
+            font-size: 1.2rem;
+            color: var(--neon-cyan);
+            text-shadow: 0 0 5px var(--neon-cyan);
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .bar-container { margin-bottom: 8px; }
+        
+        .bar-label {
+            font-size: 0.8rem;
+            margin-bottom: 2px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 10px;
+            background: rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 0 10px currentColor;
+        }
+
+        .hp-fill { background-color: var(--danger); color: var(--danger); }
+        .xp-fill { background-color: var(--neon-purple); color: var(--neon-purple); }
+
+        /* Input Area */
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--neon-cyan);
+            color: white;
+            padding: 10px;
+            font-family: var(--font-stack);
+            outline: none;
+        }
+
+        select {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--neon-purple);
+            color: white;
+            padding: 5px;
+            font-family: var(--font-stack);
+        }
+
+        button.add-btn {
+            background: rgba(0, 243, 255, 0.1);
+            border: 1px solid var(--neon-cyan);
+            color: var(--neon-cyan);
+            cursor: pointer;
+            padding: 0 15px;
+            transition: all 0.2s;
+            font-weight: bold;
+        }
+
+        button.add-btn:hover {
+            background: var(--neon-cyan);
+            color: black;
+            box-shadow: 0 0 15px var(--neon-cyan);
+        }
+
+        /* Task List */
+        #task-list {
+            list-style: none;
+            overflow-y: auto;
+            flex: 1;
+            padding-right: 5px;
+        }
+
+        #task-list::-webkit-scrollbar { width: 5px; }
+        #task-list::-webkit-scrollbar-thumb { background: var(--neon-purple); }
+
+        /* TASK ITEM STYLES */
+        .task-item {
+            background: rgba(255, 255, 255, 0.03);
+            border-left: 3px solid var(--neon-cyan);
+            margin-bottom: 10px;
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            transition: all 0.3s ease;
+            overflow: hidden; /* Needed for cut effect */
+        }
+
+        /* The Laser Cut Line */
+        .task-item::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 0%; /* Starts at 0 width */
+            height: 2px;
+            background: #fff;
+            box-shadow: 0 0 15px var(--neon-cyan), 0 0 30px var(--neon-cyan);
+            z-index: 5;
+            transition: width 0.3s ease-in;
+            opacity: 0;
+        }
+
+        /* Animation State: Cutting */
+        .task-item.cutting::after {
+            width: 150%;
+            opacity: 1;
+        }
+        
+        .task-item.cutting {
+            transform: scale(0.98);
+            filter: brightness(1.5);
+        }
+
+        /* Finished State: Completed */
+        .task-item.completed {
+            background: rgba(0, 0, 0, 0.5);
+            border-left: 3px solid #333;
+            opacity: 0.6;
+            order: 999; /* Moves to bottom if we used flex-box container, but we sort via JS */
+        }
+
+        .task-item.completed .task-text {
+            text-decoration: line-through;
+            color: var(--text-dim);
+        }
+
+        .task-item.completed .difficulty-badge {
+            filter: grayscale(100%);
+            opacity: 0.5;
+        }
+
+        .task-item.completed .btn-complete {
+            display: none; /* Hide complete button */
+        }
+
+        .task-info {
+            display: flex;
+            flex-direction: column;
+            z-index: 2; /* Above the cut line */
+        }
+
+        .task-meta {
+            font-size: 0.7rem;
+            color: #888;
+            margin-top: 4px;
+        }
+
+        .difficulty-badge {
+            display: inline-block;
+            padding: 2px 4px;
+            border-radius: 2px;
+            margin-right: 5px;
+            border: 1px solid;
+        }
+        .diff-Easy { color: #00ff00; border-color: #00ff00; }
+        .diff-Medium { color: #ffae00; border-color: #ffae00; }
+        .diff-Hard { color: #ff0000; border-color: #ff0000; }
+
+        .task-actions {
+            display: flex;
+            gap: 5px;
+            z-index: 2;
+        }
+
+        .btn-action {
+            background: transparent;
+            border: 1px solid;
+            padding: 5px 10px;
+            cursor: pointer;
+            font-family: var(--font-stack);
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+
+        .btn-complete { border-color: var(--neon-cyan); color: var(--neon-cyan); }
+        .btn-complete:hover { background: var(--neon-cyan); color: black; box-shadow: 0 0 10px var(--neon-cyan); }
+
+        .btn-fail { border-color: var(--danger); color: var(--danger); }
+        .btn-fail:hover { background: var(--danger); color: white; box-shadow: 0 0 10px var(--danger); }
+        
+        .btn-del { border-color: #555; color: #777; }
+        .btn-del:hover { background: #333; color: #fff; }
+
+        /* Canvas for Particles */
+        #particle-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        /* Modals */
+        .modal-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            flex-direction: column;
+            text-align: center;
+        }
+
+        .modal-overlay.active { opacity: 1; pointer-events: all; }
+        .modal-title { font-size: 2rem; margin-bottom: 10px; text-transform: uppercase; }
+        .levelup-text { color: var(--neon-purple); text-shadow: 0 0 15px var(--neon-purple); }
+        .gameover-text { color: var(--danger); text-shadow: 0 0 15px var(--danger); }
+        .modal-btn { margin-top: 20px; padding: 10px 20px; background: transparent; border: 1px solid white; color: white; cursor: pointer; font-family: var(--font-stack); }
+        .modal-btn:hover { background: white; color: black; }
+
+    </style>
+</head>
+<body>
+
+    <canvas id="particle-canvas"></canvas>
+
+    <div id="app-container">
+        <div class="stats-panel">
+            <div class="hero-name">
+                <span>OPERATOR_01</span>
+                <span id="level-display">LVL 1</span>
+            </div>
+            
+            <div class="bar-container">
+                <div class="bar-label">
+                    <span>INTEGRITY (HP)</span>
+                    <span id="hp-text">100/100</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill hp-fill" id="hp-bar" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <div class="bar-container">
+                <div class="bar-label">
+                    <span>DATA UPLOAD (XP)</span>
+                    <span id="xp-text">0/100</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill xp-fill" id="xp-bar" style="width: 0%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <input type="text" id="task-input" placeholder="Enter Directive...">
+            <select id="difficulty-select">
+                <option value="Easy">Easy (+10XP)</option>
+                <option value="Medium">Medium (+25XP)</option>
+                <option value="Hard">Hard (+50XP)</option>
+            </select>
+            <button class="add-btn" onclick="addTask()">INITIALIZE</button>
+        </div>
+
+        <ul id="task-list">
+            </ul>
+    </div>
+
+    <div id="levelup-modal" class="modal-overlay">
+        <h1 class="modal-title levelup-text">SYSTEM UPGRADE</h1>
+        <p>CLEARANCE LEVEL INCREASED</p>
+        <button class="modal-btn" onclick="closeModal('levelup-modal')">ACKNOWLEDGE</button>
+    </div>
+
+    <div id="gameover-modal" class="modal-overlay">
+        <h1 class="modal-title gameover-text">CRITICAL FAILURE</h1>
+        <p>SYSTEM INTEGRITY COMPROMISED. REBOOTING...</p>
+        <button class="modal-btn" onclick="resetGame()">REBOOT SYSTEM</button>
+    </div>
+
+    <script>
+        // --- GAME CONFIG ---
+        const XP_TABLE = { Easy: 10, Medium: 25, Hard: 50 };
+        const DAMAGE = 20;
+        
+        // --- STATE MANAGEMENT ---
+        let state = {
+            level: 1,
+            xp: 0,
+            maxXp: 100,
+            hp: 100,
+            maxHp: 100,
+            tasks: [] 
+        };
+
+        // --- INIT ---
+        window.addEventListener('load', () => {
+            loadState();
+            renderUI();
+            setupCanvas();
+        });
+
+        // --- CORE FUNCTIONS ---
+
+        function addTask() {
+            const input = document.getElementById('task-input');
+            const diffSelect = document.getElementById('difficulty-select');
+            
+            if (!input.value.trim()) return;
+
+            const newTask = {
+                id: Date.now(),
+                text: input.value,
+                difficulty: diffSelect.value,
+                xpReward: XP_TABLE[diffSelect.value],
+                completed: false // NEW: Track completion status
+            };
+
+            state.tasks.push(newTask);
+            saveState();
+            renderTasks();
+            input.value = '';
+        }
+
+        function completeTask(id, btnElement) {
+            const taskIndex = state.tasks.findIndex(t => t.id === id);
+            if (taskIndex === -1) return;
+
+            // 1. Trigger Visuals
+            const taskElement = btnElement.closest('.task-item');
+            const rect = btnElement.getBoundingClientRect();
+            spawnParticles(rect.left + rect.width/2, rect.top + rect.height/2);
+
+            // Add the "Cutting" animation class
+            taskElement.classList.add('cutting');
+
+            // 2. Logic Delay (Wait for cut animation to finish)
+            setTimeout(() => {
+                const task = state.tasks[taskIndex];
+                
+                // Award XP
+                addXP(task.xpReward);
+                
+                // Mark as completed instead of removing
+                task.completed = true;
+                
+                saveState();
+                renderTasks();
+            }, 300); // 300ms matches CSS transition
+        }
+
+        function deleteTask(id) {
+            // Permanently remove task (for the trash button on completed items)
+            state.tasks = state.tasks.filter(t => t.id !== id);
+            saveState();
+            renderTasks();
+        }
+
+        function failTask(id) {
+            const taskIndex = state.tasks.findIndex(t => t.id === id);
+            if (taskIndex === -1) return;
+
+            document.body.classList.add('shake-effect');
+            setTimeout(() => document.body.classList.remove('shake-effect'), 500);
+
+            takeDamage(DAMAGE);
+            // Optionally keep task or remove it. Removing for now.
+            state.tasks.splice(taskIndex, 1);
+            saveState();
+            renderTasks();
+        }
+
+        function addXP(amount) {
+            state.xp += amount;
+            if (state.xp >= state.maxXp) {
+                levelUp();
+            }
+            renderStats();
+        }
+
+        function levelUp() {
+            state.xp = state.xp - state.maxXp;
+            state.level++;
+            state.maxXp = Math.floor(state.maxXp * 1.5);
+            state.hp = state.maxHp; 
+            document.getElementById('levelup-modal').classList.add('active');
+        }
+
+        function takeDamage(amount) {
+            state.hp -= amount;
+            if (state.hp <= 0) {
+                state.hp = 0;
+                document.getElementById('gameover-modal').classList.add('active');
+            }
+            renderStats();
+        }
+
+        function resetGame() {
+            state.level = 1;
+            state.xp = 0;
+            state.maxXp = 100;
+            state.hp = 100;
+            state.tasks = []; 
+            
+            closeModal('gameover-modal');
+            saveState();
+            renderUI();
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('active');
+        }
+
+        // --- RENDERING ---
+
+        function renderUI() {
+            renderStats();
+            renderTasks();
+        }
+
+        function renderStats() {
+            document.getElementById('level-display').textContent = `LVL ${state.level}`;
+            const hpPct = (state.hp / state.maxHp) * 100;
+            document.getElementById('hp-bar').style.width = `${hpPct}%`;
+            document.getElementById('hp-text').textContent = `${state.hp}/${state.maxHp}`;
+            const xpPct = (state.xp / state.maxXp) * 100;
+            document.getElementById('xp-bar').style.width = `${xpPct}%`;
+            document.getElementById('xp-text').textContent = `${state.xp}/${state.maxXp}`;
+        }
+
+        function renderTasks() {
+            const list = document.getElementById('task-list');
+            list.innerHTML = '';
+
+            // SORT: Active tasks first, Completed tasks last
+            const sortedTasks = [...state.tasks].sort((a, b) => {
+                return (a.completed === b.completed) ? 0 : a.completed ? 1 : -1;
+            });
+
+            sortedTasks.forEach(task => {
+                const li = document.createElement('li');
+                // Apply 'completed' class if true
+                li.className = `task-item ${task.completed ? 'completed' : ''}`;
+                
+                // Different buttons based on state
+                let actionButtons = '';
+                if (!task.completed) {
+                    actionButtons = `
+                        <button class="btn-action btn-complete" onclick="completeTask(${task.id}, this)">COMPLETE</button>
+                        <button class="btn-action btn-fail" onclick="failTask(${task.id})">FAIL</button>
+                    `;
+                } else {
+                    // Completed tasks just get a delete button
+                    actionButtons = `
+                        <button class="btn-action btn-del" onclick="deleteTask(${task.id})">PURGE</button>
+                    `;
+                }
+
+                li.innerHTML = `
+                    <div class="task-info">
+                        <strong class="task-text">${task.text}</strong>
+                        <div class="task-meta">
+                            <span class="difficulty-badge diff-${task.difficulty}">${task.difficulty}</span>
+                            REWARD: ${task.xpReward} XP
+                        </div>
+                    </div>
+                    <div class="task-actions">
+                        ${actionButtons}
+                    </div>
+                `;
+                list.appendChild(li);
+            });
+        }
+
+        // --- PERSISTENCE ---
+
+        function saveState() {
+            localStorage.setItem('rpgTodoState', JSON.stringify(state));
+        }
+
+        function loadState() {
+            const saved = localStorage.getItem('rpgTodoState');
+            if (saved) {
+                state = JSON.parse(saved);
+                // Backwards compatibility if user had old data without 'completed'
+                state.tasks.forEach(t => { if(t.completed === undefined) t.completed = false; });
+            }
+        }
+
+        // --- PARTICLE SYSTEM ---
+        let ctx;
+        let particles = [];
+        const canvas = document.getElementById('particle-canvas');
+
+        function setupCanvas() {
+            ctx = canvas.getContext('2d');
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            requestAnimationFrame(animateParticles);
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function spawnParticles(x, y) {
+            const count = 30;
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color: Math.random() > 0.5 ? '#00f3ff' : '#bc13fe'
+                });
+            }
+        }
+
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = 0; i < particles.length; i++) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.04; 
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+                if (p.life <= 0) { particles.splice(i, 1); i--; }
+            }
+            requestAnimationFrame(animateParticles);
+        }
+    </script>
+</body>
+</html>
